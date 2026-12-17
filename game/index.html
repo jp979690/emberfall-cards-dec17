@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Emberfall — a card duel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Georgia, "Times New Roman", serif;
+    background: radial-gradient(1200px 700px at 50% -10%, #4a2438 0%, #241426 55%, #140a18 100%);
+    color: #f3e6cf; min-height: 100vh; overflow-x: hidden;
+  }
+  #app { max-width: 1080px; margin: 0 auto; padding: 18px 16px 28px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; }
+  h1 { font-size: 34px; letter-spacing: 2px; color: #ffb45e; text-shadow: 0 2px 14px rgba(255,120,40,.45); }
+  h1 .flame { color: #ff7847; }
+  .tagline { font-style: italic; color: #cdb894; font-size: 14px; }
+  #table {
+    margin-top: 14px; border: 2px solid #6b4a2f; border-radius: 22px;
+    background:
+      radial-gradient(700px 320px at 50% 42%, rgba(255,170,80,.16), rgba(0,0,0,0) 70%),
+      linear-gradient(180deg, #2e4a3a 0%, #24402f 55%, #1b3226 100%);
+    box-shadow: inset 0 0 80px rgba(0,0,0,.55), 0 18px 40px rgba(0,0,0,.5);
+    padding: 16px 20px 18px; position: relative;
+  }
+  .side { display: flex; align-items: center; gap: 16px; min-height: 148px; }
+  .portrait {
+    width: 104px; flex: 0 0 104px; text-align: center; border: 2px solid #8a6a3b;
+    border-radius: 14px; background: linear-gradient(180deg, #3a2a1c, #241708); padding: 8px 4px;
+  }
+  .portrait .face { font-size: 44px; line-height: 1.1; }
+  .portrait .name { font-size: 13px; letter-spacing: 1px; color: #ffd9a0; }
+  .hpbar { height: 12px; background: #120a06; border: 1px solid #8a6a3b; border-radius: 7px; overflow: hidden; margin-top: 6px; }
+  .hpfill { height: 100%; background: linear-gradient(90deg, #d94f30, #ffb45e); transition: width .45s ease; }
+  .hptext { font-size: 13px; margin-top: 3px; color: #ffe9c4; }
+  .shield { font-size: 12px; color: #9fd8ff; min-height: 15px; }
+  .hand { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .card {
+    width: 104px; height: 146px; border-radius: 12px; padding: 8px; position: relative;
+    border: 2px solid #d8c49a; cursor: pointer; user-select: none;
+    transition: transform .16s ease, box-shadow .16s ease;
+    box-shadow: 0 6px 14px rgba(0,0,0,.45);
+  }
+  .card .cost {
+    position: absolute; top: -9px; left: -9px; width: 28px; height: 28px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffe9a8, #e08a1e); color: #3a1c00;
+    font-weight: bold; display: flex; align-items: center; justify-content: center;
+    border: 2px solid #7a4d10; font-size: 15px;
+  }
+  .card .suit { font-size: 30px; text-align: center; margin-top: 8px; }
+  .card .cname { text-align: center; font-size: 13px; font-weight: bold; letter-spacing: .4px; }
+  .card .value { text-align: center; font-size: 26px; font-weight: bold; }
+  .card .effect { text-align: center; font-size: 11px; font-style: italic; opacity: .92; }
+  .card.ember { background: linear-gradient(170deg, #7a2410, #b44a1e 70%, #d9762e); color: #fff2df; }
+  .card.tide  { background: linear-gradient(170deg, #10395e, #1d6a96 70%, #2e97bd); color: #e6f6ff; }
+  .card.thorn { background: linear-gradient(170deg, #1e4a22, #2f7a35 70%, #4da653); color: #ecffe9; }
+  .card.star  { background: linear-gradient(170deg, #3a2566, #5d3fa3 70%, #8663d6); color: #f1eaff; }
+  .card.back {
+    background: repeating-linear-gradient(45deg, #4a1f2e 0 10px, #5e2839 10px 20px);
+    border-color: #a87f4f; cursor: default; display: flex; align-items: center; justify-content: center;
+    font-size: 34px; color: #ffb45e;
+  }
+  #player-hand .card:hover { transform: translateY(-12px); }
+  #player-hand .card.selected { transform: translateY(-16px); box-shadow: 0 0 0 3px #ffd76a, 0 14px 22px rgba(0,0,0,.5); }
+  #player-hand .card.unaffordable { filter: grayscale(.75) brightness(.65); }
+  #middle {
+    display: flex; justify-content: space-between; align-items: center; gap: 14px;
+    margin: 8px 2px; padding: 10px 14px; border-top: 1px dashed rgba(255,217,160,.35);
+    border-bottom: 1px dashed rgba(255,217,160,.35);
+  }
+  #log { font-style: italic; color: #ffe9c4; font-size: 15px; min-height: 20px; flex: 1; }
+  .hud { display: flex; gap: 10px; align-items: center; }
+  .pill {
+    background: #1c1006; border: 1px solid #8a6a3b; border-radius: 999px;
+    padding: 5px 13px; font-size: 14px; color: #ffd9a0; white-space: nowrap;
+  }
+  button {
+    font-family: inherit; font-size: 15px; cursor: pointer; border-radius: 999px;
+    border: 2px solid #a8742c; padding: 8px 20px; color: #2a1500; font-weight: bold;
+    background: linear-gradient(180deg, #ffd76a, #e89a2e);
+  }
+  button:hover { filter: brightness(1.08); }
+  button:disabled { filter: grayscale(.8) brightness(.7); cursor: default; }
+  button.ghost { background: transparent; color: #ffd9a0; }
+  #controls { display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+  .keys { text-align: center; color: #bfae8d; font-size: 13px; margin-top: 9px; font-style: italic; }
+  .overlay {
+    position: fixed; inset: 0; background: rgba(12,5,14,.78); display: flex;
+    align-items: center; justify-content: center; z-index: 10;
+  }
+  .panel {
+    max-width: 620px; width: calc(100% - 40px); text-align: center; border: 2px solid #a8742c;
+    border-radius: 20px; padding: 34px 38px; background: linear-gradient(180deg, #33203a, #1d1024);
+    box-shadow: 0 24px 60px rgba(0,0,0,.65);
+  }
+  .panel h2 { font-size: 44px; color: #ffb45e; letter-spacing: 2px; }
+  .panel p { margin: 14px 0; line-height: 1.55; color: #f0dfc0; font-size: 16px; }
+  .panel .suits { display: flex; justify-content: center; gap: 18px; margin: 16px 0; font-size: 14px; }
+  .panel .suits div { width: 118px; }
+  .panel .suits .ic { font-size: 30px; }
+  .hidden { display: none !important; }
+  .float-num {
+    position: absolute; font-size: 30px; font-weight: bold; pointer-events: none;
+    animation: rise 1.1s ease-out forwards; text-shadow: 0 2px 6px rgba(0,0,0,.7); z-index: 5;
+  }
+  @keyframes rise { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(-56px); } }
+  .shake { animation: shake .4s ease; }
+  @keyframes shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1><span class="flame">🔥</span> EMBERFALL</h1>
+    <div class="tagline">a card duel against the Keeper of Ashes</div>
+  </header>
+
+  <section id="table">
+    <div class="side" id="foe-side">
+      <div class="portrait" id="foe-portrait">
+        <div class="face">🦉</div>
+        <div class="name">THE KEEPER</div>
+        <div class="hpbar"><div class="hpfill" id="foe-hpfill"></div></div>
+        <div class="hptext" id="foe-hp"></div>
+        <div class="shield" id="foe-shield"></div>
+      </div>
+      <div class="hand" id="foe-hand"></div>
+    </div>
+
+    <div id="middle">
+      <div id="log">The embers stir…</div>
+      <div class="hud">
+        <span class="pill" id="round-pill">Round 1</span>
+        <span class="pill" id="energy-pill">⚡ 3</span>
+        <span class="pill" id="deck-pill">🂠 30</span>
+      </div>
+    </div>
+
+    <div class="side" id="player-side">
+      <div class="portrait" id="player-portrait">
+        <div class="face">🧙</div>
+        <div class="name">YOU</div>
+        <div class="hpbar"><div class="hpfill" id="player-hpfill"></div></div>
+        <div class="hptext" id="player-hp"></div>
+        <div class="shield" id="player-shield"></div>
+      </div>
+      <div class="hand" id="player-hand"></div>
+    </div>
+  </section>
+
+  <div id="controls">
+    <button id="play-btn">Play card</button>
+    <button id="end-btn">End turn ⏎</button>
+    <button id="restart-btn" class="ghost">Restart</button>
+  </div>
+  <div class="keys">Click a card (or press 1–6) to select · Enter plays it · E ends your turn · R restarts</div>
+</div>
+
+<div class="overlay" id="title-screen">
+  <div class="panel">
+    <h2>🔥 EMBERFALL</h2>
+    <p>The Keeper of Ashes guards the last warm hearth in the valley, and will only
+       share it with a duellist who can outplay her. Spend energy, play your hand
+       well, and bring her from 30 life to none before she does the same to you.</p>
+    <div class="suits">
+      <div><div class="ic">🔥</div><b>Ember</b><br/>damage</div>
+      <div><div class="ic">🌊</div><b>Tide</b><br/>heal &amp; draw</div>
+      <div><div class="ic">🌿</div><b>Thorn</b><br/>damage &amp; shield</div>
+      <div><div class="ic">⭐</div><b>Star</b><br/>pierces shield</div>
+    </div>
+    <p>Energy grows by one each round. Shields soak damage, then fade at the
+       start of their owner's turn. Good luck, duellist.</p>
+    <button id="start-btn">Begin the duel</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="end-screen">
+  <div class="panel">
+    <h2 id="end-title">Victory</h2>
+    <p id="end-text"></p>
+    <button id="again-btn">Duel again</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+// Emberfall: an original turn-based card duel. One file, no network, no library.
+// Seeded RNG so ?seed= and the screenshot states (?shot=start|play|win|loss)
+// are reproducible.
+const params = new URLSearchParams(location.search);
+let rngState = (parseInt(params.get("seed") || "7", 10) >>> 0) || 7;
+function rand() {
+  rngState ^= rngState << 13; rngState >>>= 0;
+  rngState ^= rngState >> 17;
+  rngState ^= rngState << 5; rngState >>>= 0;
+  return rngState / 4294967296;
+}
+const SUITS = {
+  ember: { icon: "🔥", label: "Ember", names: ["Spark", "Cinder", "Flame", "Blaze", "Inferno"] },
+  tide:  { icon: "🌊", label: "Tide",  names: ["Ripple", "Brook", "Wave", "Surge", "Deluge"] },
+  thorn: { icon: "🌿", label: "Thorn", names: ["Sprout", "Briar", "Bramble", "Hedge", "Thicket"] },
+  star:  { icon: "⭐", label: "Star",  names: ["Glimmer", "Comet", "Meteor", "Nova", "Supernova"] },
+};
+function makeDeck() {
+  const deck = [];
+  for (const suit of Object.keys(SUITS)) {
+    for (let value = 1; value <= 10; value++) {
+      const tier = Math.min(4, Math.floor((value - 1) / 2));
+      deck.push({
+        suit, value,
+        name: SUITS[suit].names[tier] + " " + SUITS[suit].label,
+        cost: Math.max(1, Math.ceil(value / 3)),
+      });
+    }
+  }
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+function effectText(card) {
+  if (card.suit === "ember") return "Deal " + card.value;
+  if (card.suit === "tide") return "Heal " + card.value + ", draw 1";
+  if (card.suit === "thorn") return "Deal " + Math.ceil(card.value / 2) + ", shield " + Math.ceil(card.value / 2);
+  return "Pierce " + card.value;
+}
+const MAX_HP = 30;
+let S = null;
+function newGame() {
+  S = {
+    round: 1, energy: 3, selected: -1, over: false, busy: false,
+    player: { hp: MAX_HP, shield: 0, hand: [], deck: makeDeck() },
+    foe: { hp: MAX_HP, shield: 0, hand: [], deck: makeDeck() },
+  };
+  draw(S.player, 5); draw(S.foe, 5);
+  log("Your move. Pick a card, duellist.");
+  render();
+}
+function draw(who, n) {
+  for (let i = 0; i < n && who.hand.length < 7; i++) {
+    if (who.deck.length === 0) who.deck = makeDeck();
+    who.hand.push(who.deck.pop());
+  }
+}
+function log(msg) { document.getElementById("log").textContent = msg; }
+function floatNum(sideId, text, color) {
+  const side = document.getElementById(sideId);
+  const el = document.createElement("div");
+  el.className = "float-num"; el.textContent = text; el.style.color = color;
+  el.style.left = "150px"; el.style.top = sideId === "foe-side" ? "30px" : "330px";
+  document.getElementById("table").appendChild(el);
+  setTimeout(() => el.remove(), 1150);
+}
+function hurt(target, amount, pierce, sideId) {
+  let left = amount;
+  if (!pierce && target.shield > 0) {
+    const soaked = Math.min(target.shield, left);
+    target.shield -= soaked; left -= soaked;
+  }
+  target.hp = Math.max(0, target.hp - left);
+  floatNum(sideId, "-" + amount, "#ff8a5e");
+  const portrait = document.getElementById(sideId === "foe-side" ? "foe-portrait" : "player-portrait");
+  portrait.classList.remove("shake"); void portrait.offsetWidth; portrait.classList.add("shake");
+}
+function applyCard(card, self, foe, selfSide, foeSide) {
+  if (card.suit === "ember") hurt(foe, card.value, false, foeSide);
+  else if (card.suit === "star") hurt(foe, card.value, true, foeSide);
+  else if (card.suit === "thorn") {
+    hurt(foe, Math.ceil(card.value / 2), false, foeSide);
+    self.shield += Math.ceil(card.value / 2);
+    floatNum(selfSide, "🛡 +" + Math.ceil(card.value / 2), "#9fd8ff");
+  } else {
+    self.hp = Math.min(MAX_HP, self.hp + card.value);
+    floatNum(selfSide, "+" + card.value, "#8fe388");
+    draw(self, 1);
+  }
+}
+function checkEnd() {
+  if (S.foe.hp <= 0 || S.player.hp <= 0) {
+    S.over = true;
+    const won = S.foe.hp <= 0;
+    document.getElementById("end-title").textContent = won ? "🏆 Victory!" : "🌑 Defeat";
+    document.getElementById("end-text").textContent = won
+      ? "The Keeper bows, impressed, and stokes the hearth for two. You win in round " +
+        S.round + " with " + S.player.hp + " life to spare."
+      : "The embers cool around you. The Keeper keeps her hearth — this time. " +
+        "You fell in round " + S.round + ". Shuffle up and try again.";
+    document.getElementById("end-screen").classList.remove("hidden");
+    log(won ? "The Keeper yields the hearth." : "The hearth goes dark…");
+    return true;
+  }
+  return false;
+}
+function playSelected() {
+  if (!S || S.over || S.busy || S.selected < 0) return;
+  const card = S.player.hand[S.selected];
+  if (!card || card.cost > S.energy) { log("Not enough energy for that card."); return; }
+  S.energy -= card.cost;
+  S.player.hand.splice(S.selected, 1);
+  S.selected = -1;
+  applyCard(card, S.player, S.foe, "player-side", "foe-side");
+  log("You play " + card.name + " (" + effectText(card).toLowerCase() + ").");
+  render();
+  checkEnd();
+}
+function foeTurn() {
+  // The Keeper plays greedily: biggest affordable damage first, heals when hurt.
+  let energy = Math.min(3 + S.round - 1, 8);
+  const plays = [];
+  let guard = 0;
+  while (guard++ < 8) {
+    let best = -1, bestScore = 0;
+    S.foe.hand.forEach((card, i) => {
+      if (card.cost > energy) return;
+      let score = card.suit === "tide"
+        ? (S.foe.hp < 16 ? card.value * 1.2 : card.value * 0.3)
+        : card.value;
+      if (card.suit === "star" && S.player.shield > 0) score += 2;
+      if (score > bestScore) { bestScore = score; best = i; }
+    });
+    if (best < 0) break;
+    const card = S.foe.hand.splice(best, 1)[0];
+    energy -= card.cost;
+    plays.push(card);
+    applyCard(card, S.foe, S.player, "foe-side", "player-side");
+    if (S.player.hp <= 0) break;
+  }
+  return plays;
+}
+function endTurn() {
+  if (!S || S.over || S.busy) return;
+  S.busy = true; S.selected = -1; render();
+  log("The Keeper considers her hand…");
+  setTimeout(() => {
+    S.foe.shield = 0;
+    const plays = foeTurn();
+    log(plays.length
+      ? "The Keeper plays " + plays.map(c => c.name).join(", ") + "."
+      : "The Keeper passes, watching you.");
+    if (checkEnd()) { S.busy = false; render(); return; }
+    S.round += 1;
+    S.player.shield = 0;
+    S.energy = Math.min(3 + S.round - 1, 8);
+    draw(S.player, 2); draw(S.foe, 2);
+    S.busy = false;
+    render();
+  }, 650);
+}
+function cardEl(card, index, faceUp) {
+  const el = document.createElement("div");
+  if (!faceUp) { el.className = "card back"; el.textContent = "🔥"; return el; }
+  el.className = "card " + card.suit;
+  if (index === S.selected) el.classList.add("selected");
+  if (card.cost > S.energy) el.classList.add("unaffordable");
+  el.innerHTML =
+    '<div class="cost">' + card.cost + "</div>" +
+    '<div class="suit">' + SUITS[card.suit].icon + "</div>" +
+    '<div class="cname">' + card.name + "</div>" +
+    '<div class="value">' + card.value + "</div>" +
+    '<div class="effect">' + effectText(card) + "</div>";
+  el.title = card.name + " — " + effectText(card) + " (cost " + card.cost + ")";
+  el.addEventListener("click", () => {
+    if (S.busy || S.over) return;
+    if (S.selected === index) playSelected();
+    else { S.selected = index; render(); }
+  });
+  return el;
+}
+function render() {
+  if (!S) return;
+  document.getElementById("foe-hp").textContent = "❤ " + S.foe.hp + " / " + MAX_HP;
+  document.getElementById("player-hp").textContent = "❤ " + S.player.hp + " / " + MAX_HP;
+  document.getElementById("foe-hpfill").style.width = (S.foe.hp / MAX_HP * 100) + "%";
+  document.getElementById("player-hpfill").style.width = (S.player.hp / MAX_HP * 100) + "%";
+  document.getElementById("foe-shield").textContent = S.foe.shield ? "🛡 shield " + S.foe.shield : "";
+  document.getElementById("player-shield").textContent = S.player.shield ? "🛡 shield " + S.player.shield : "";
+  document.getElementById("round-pill").textContent = "Round " + S.round;
+  document.getElementById("energy-pill").textContent = "⚡ " + S.energy + " energy";
+  document.getElementById("deck-pill").textContent = "🂠 deck " + S.player.deck.length;
+  const foeHand = document.getElementById("foe-hand");
+  foeHand.innerHTML = "";
+  S.foe.hand.forEach((c, i) => foeHand.appendChild(cardEl(c, i, false)));
+  const playerHand = document.getElementById("player-hand");
+  playerHand.innerHTML = "";
+  S.player.hand.forEach((c, i) => playerHand.appendChild(cardEl(c, i, true)));
+  document.getElementById("play-btn").disabled = S.selected < 0 || S.busy || S.over;
+  document.getElementById("end-btn").disabled = S.busy || S.over;
+}
+document.getElementById("play-btn").addEventListener("click", playSelected);
+document.getElementById("end-btn").addEventListener("click", endTurn);
+document.getElementById("restart-btn").addEventListener("click", () => {
+  document.getElementById("end-screen").classList.add("hidden");
+  document.getElementById("title-screen").classList.add("hidden");
+  newGame();
+});
+document.getElementById("start-btn").addEventListener("click", () => {
+  document.getElementById("title-screen").classList.add("hidden");
+  newGame();
+});
+document.getElementById("again-btn").addEventListener("click", () => {
+  document.getElementById("end-screen").classList.add("hidden");
+  newGame();
+});
+document.addEventListener("keydown", (e) => {
+  if (!document.getElementById("title-screen").classList.contains("hidden")) {
+    if (e.key === "Enter" || e.key === " ") document.getElementById("start-btn").click();
+    return;
+  }
+  if (e.key >= "1" && e.key <= "7") {
+    const i = Number(e.key) - 1;
+    if (S && i < S.player.hand.length) { S.selected = i; render(); }
+  } else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); playSelected(); }
+  else if (e.key === "e" || e.key === "E") endTurn();
+  else if (e.key === "r" || e.key === "R") document.getElementById("restart-btn").click();
+});
+// Screenshot / demo states: real game states reached through the same code paths.
+const shot = params.get("shot");
+newGame();
+if (shot === "play" || shot === "win" || shot === "loss") {
+  document.getElementById("title-screen").classList.add("hidden");
+  S.round = 4; S.energy = 6;
+  S.player.hp = 19; S.player.shield = 3;
+  S.foe.hp = 14; S.foe.shield = 2;
+  S.player.hand = [
+    { suit: "ember", value: 8, name: "Blaze Ember", cost: 3 },
+    { suit: "tide", value: 5, name: "Wave Tide", cost: 2 },
+    { suit: "thorn", value: 7, name: "Bramble Thorn", cost: 3 },
+    { suit: "star", value: 6, name: "Meteor Star", cost: 2 },
+    { suit: "ember", value: 3, name: "Cinder Ember", cost: 1 },
+  ];
+  S.selected = 0;
+  log("Round 4. The Keeper is down to 14 — finish her, duellist.");
+  render();
+  if (shot === "win") { S.foe.hp = 0; S.selected = -1; render(); checkEnd(); }
+  if (shot === "loss") { S.player.hp = 0; S.selected = -1; render(); checkEnd(); }
+}
+</script>
+</body>
+</html>
